@@ -1,33 +1,41 @@
-name: Build APK
-
 on:
-  push:
-  pull_request:
-  workflow_dispatch:
-
+push:
+pull_request:
+workflow_dispatch:
+permissions:
+contents: read
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+build:
+runs-on: ubuntu-latest
+steps:
+  - name: Descargar repositorio
+    uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+  - name: Configurar Java 17
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.9
+  - name: Configurar Gradle
+    uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: 8.9
 
-      - name: Extract Android source
-        run: unzip -q GEA-Editor-fuente.zip -d source
+  - name: Preparar código fuente desde ZIP
+    run: |
+      mkdir -p source
+      unzip -q GEA-Editor-fuente-corregido.zip -d source
+      test -f source/GEA-Editor/settings.gradle.kts
+      test -f source/GEA-Editor/app/build.gradle.kts
 
-      - name: Build release APK
-        working-directory: source/GEA-Editor
-        run: gradle :app:assembleRelease --stacktrace
+  - name: Compilar APK Release
+    working-directory: source/GEA-Editor
+    run: gradle assembleRelease --stacktrace
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GEA-Editor-apk
-          path: source/GEA-Editor/app/build/outputs/apk/release/*.apk
+  - name: Publicar APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: GEA-Editor-APK
+      path: source/GEA-Editor/app/build/outputs/apk/release/*.apk
+      if-no-files-found: error
