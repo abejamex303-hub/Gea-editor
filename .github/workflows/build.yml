@@ -2,9 +2,11 @@
 name: Build GEA Editor APK
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+  push:
+    paths:
+      - '**.zip'
+      - '.github/workflows/build.yml'
 
 permissions:
   contents: read
@@ -17,7 +19,7 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Java 17
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -28,26 +30,33 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extraer GEA Editor v0.5.0
+      - name: Buscar y extraer proyecto
+        shell: bash
         run: |
-          ZIP="GEA-Editor-PWA-integrado-v0.5.0.zip"
-          if [ ! -f "$ZIP" ]; then
-            echo "ERROR: No se encontró $ZIP en la raíz del repositorio."
-            echo "Archivos ZIP disponibles:"
-            find . -maxdepth 2 -iname "*.zip"
-            exit 1
-          fi
+          set -e
           mkdir -p source
-          unzip -q "$ZIP" -d source
+          FOUND=""
 
-      - name: Localizar proyecto Android
-        run: |
-          PROJECT=$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)
-          if [ -z "$PROJECT" ]; then
-            echo "No se encontró settings.gradle.kts"
+          while IFS= read -r ZIP; do
+            echo "Revisando: $ZIP"
+            rm -rf source/*
+            unzip -q "$ZIP" -d source
+
+            SETTINGS=$(find source -name settings.gradle.kts -o -name settings.gradle | head -n 1)
+
+            if [ -n "$SETTINGS" ]; then
+              FOUND="$(dirname "$SETTINGS")"
+              break
+            fi
+          done < <(find . -maxdepth 2 -type f -iname '*.zip' | sort)
+
+          if [ -z "$FOUND" ]; then
+            echo "No se encontró un proyecto Gradle dentro de los ZIP."
             exit 1
           fi
-          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
+
+          echo "Proyecto encontrado: $FOUND"
+          echo "PROJECT_DIR=$FOUND" >> "$GITHUB_ENV"
 
       - name: Compilar APK
         run: gradle -p "$PROJECT_DIR" assembleRelease --stacktrace
@@ -55,6 +64,6 @@ jobs:
       - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
-          name: GEA-Editor-v0.5.0-APK
+          name: GEA-Editor-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
