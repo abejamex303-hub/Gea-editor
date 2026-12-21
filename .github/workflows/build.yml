@@ -23,6 +23,10 @@ jobs:
       - name: Descomprimir
         run: unzip -o GEA-Editor-PWA-integrado-v0.5.0.zip -d source
 
+      - name: Corregir salto de línea
+        run: |
+          sed -i 's/)\\n/)\n/g' source/GEA-Editor-Complete/app/build.gradle.kts
+
       - name: Compilar APK
         run: gradle -p source/GEA-Editor-Complete assembleDebug
 
