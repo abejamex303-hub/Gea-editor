@@ -1,23 +1,50 @@
-- name: Preparar código fuente GEA Editor
-  shell: bash
-  run: |
-    mkdir -p source
+name: Build GEA Editor APK
 
-    ZIP_FILE=$(find . -maxdepth 4 -type f -iname "*.zip" \
-      ! -path "./source/*" | head -n 1)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
-    if [ -n "$ZIP_FILE" ]; then
-      echo "ZIP encontrado: $ZIP_FILE"
-      unzip -o "$ZIP_FILE" -d source
-    else
-      echo "No se encontró ningún ZIP."
-      echo "Buscando código fuente directamente..."
-      if [ -f "settings.gradle" ] || [ -f "settings.gradle.kts" ]; then
-        cp -r . source/
-      else
-        echo "::error::No hay ZIP ni proyecto Gradle en el repositorio."
-        exit 1
-      fi
-    fi
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-    find source -maxdepth 3 \( -name "settings.gradle" -o -name "settings.gradle.kts" \)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Preparar código fuente GEA Editor
+        shell: bash
+        run: |
+          ZIP_FILE=$(find . -maxdepth 4 -type f -iname "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "ZIP encontrado: $ZIP_FILE"
+            mkdir -p source
+            unzip -o "$ZIP_FILE" -d source
+            ROOT=source
+          else
+            echo "No hay ZIP, busco el proyecto directamente"
+            ROOT=.
+          fi
+          SETTINGS=$(find "$ROOT" -maxdepth 3 \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::No encontré ningún proyecto Gradle."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - name: Compilar APK
+        run: gradle -p "$PROJECT_DIR" assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gea-editor-apk
+          path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
